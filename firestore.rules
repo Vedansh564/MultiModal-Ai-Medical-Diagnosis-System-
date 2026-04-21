@@ -1,0 +1,45 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isSignedIn() { return request.auth != null; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isOwner(uid) { return isSignedIn() && request.auth.uid == uid; }
+    
+    // Validation: Report
+    function isValidReport(data, userId) {
+      return data.keys().hasAll(['userId', 'diseaseType', 'diagnosis', 'confidence', 'reasoning', 'createdAt']) &&
+             // Limit overall size of report
+             data.keys().size() >= 6 && data.keys().size() <= 8 &&
+             data.userId == userId &&
+             data.diseaseType is string && data.diseaseType.size() <= 50 &&
+             data.diagnosis is string && data.diagnosis.size() <= 500 &&
+             data.confidence is number && data.confidence >= 0 && data.confidence <= 1 &&
+             data.reasoning is list && data.reasoning.size() <= 20 &&
+             (data.reasoning.size() == 0 || data.reasoning[0] is string) &&
+             ( !('severity' in data) || (data.severity is string && data.severity.size() <= 100) ) &&
+             ( !('symptoms' in data) || (data.symptoms is string && data.symptoms.size() <= 2000) ) &&
+             data.createdAt == request.time;
+    }
+
+    match /users/{userId}/reports/{reportId} {
+      // Must be signed in, must be the owner, and ID must be valid
+      allow read: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId) && isValidId(userId) && resource.data.userId == userId; // redundant but safe
+      
+      // Allow creation
+      allow create: if isOwner(userId) && isValidId(userId) && isValidId(reportId) && isValidReport(incoming(), userId);
+      
+      // Reports are immutable once generated to preserve medical history integrity.
+      allow update: if false;
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+  }
+}

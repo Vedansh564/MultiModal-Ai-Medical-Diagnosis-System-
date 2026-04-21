@@ -1,0 +1,6 @@
+{
+  "name": "AI Medical Diagnosis Platform",
+  "description": "A multimodal AI Medical Diagnosis Web App that analyzes Brain MRIs, Skin Lesions, Retinal images, and Chest X-rays using Gemini, integrated with Firebase for patient history.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
